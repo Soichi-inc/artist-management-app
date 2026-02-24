@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProjects, addProject, updateProject, deleteProject } from "@/lib/sheets";
+import { getProjects, addProject, updateProject, deleteProject } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
   try {

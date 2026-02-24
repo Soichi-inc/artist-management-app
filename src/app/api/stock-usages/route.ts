@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStockUsages, addStockUsage, updateStockUsage, deleteStockUsage } from "@/lib/sheets";
+import { getStockUsages, addStockUsage, updateStockUsage, deleteStockUsage } from "@/lib/db";
 
 export async function GET() {
   try {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDashboardData } from "@/lib/sheets";
+import { getDashboardData } from "@/lib/db";
 
 export async function GET() {
   try {
