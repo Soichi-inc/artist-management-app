@@ -456,16 +456,62 @@ function DataListPage() {
   const [tab, setTab] = useState<"projects" | "stock">("projects");
   const [projects, setProjects] = useState<Project[]>([]);
   const [usages, setUsages] = useState<StockUsage[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [filterYm, setFilterYm] = useState("");
   const [msg, setMsg] = useState("");
+
+  // 案件編集用state
+  const [editProject, setEditProject] = useState<Project | null>(null);
+  const [epYearMonth, setEpYearMonth] = useState("");
+  const [epMemberId, setEpMemberId] = useState(0);
+  const [epProjectName, setEpProjectName] = useState("");
+  const [epRevenue, setEpRevenue] = useState(0);
+  const [epExpense, setEpExpense] = useState(0);
+
+  // Stock使用編集用state
+  const [editUsage, setEditUsage] = useState<StockUsage | null>(null);
+  const [euDate, setEuDate] = useState("");
+  const [euItem, setEuItem] = useState("");
+  const [euAmount, setEuAmount] = useState(0);
 
   const loadData = useCallback(() => {
     const params = filterYm ? `?yearMonth=${filterYm}` : "";
     fetch(`/api/projects${params}`).then((r) => r.json()).then(setProjects);
     fetch("/api/stock-usages").then((r) => r.json()).then(setUsages);
+    fetch("/api/members").then((r) => r.json()).then(setMembers);
   }, [filterYm]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // 案件編集を開く
+  const openEditProject = (p: Project) => {
+    setEditProject(p);
+    setEpYearMonth(p.yearMonth);
+    setEpMemberId(p.memberId);
+    setEpProjectName(p.projectName);
+    setEpRevenue(p.revenue);
+    setEpExpense(p.expense);
+  };
+
+  const handleUpdateProject = async () => {
+    if (!editProject) return;
+    const res = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update", id: editProject.id,
+        yearMonth: epYearMonth, memberId: epMemberId,
+        projectName: epProjectName, revenue: epRevenue, expense: epExpense,
+      }),
+    });
+    if (res.ok) {
+      setMsg("案件を更新しました");
+      setEditProject(null);
+      loadData();
+    } else {
+      setMsg("更新に失敗しました");
+    }
+  };
 
   const handleDeleteProject = async (id: number) => {
     if (!confirm("削除しますか？")) return;
@@ -476,6 +522,33 @@ function DataListPage() {
     });
     setMsg("削除しました");
     loadData();
+  };
+
+  // Stock使用編集を開く
+  const openEditUsage = (u: StockUsage) => {
+    setEditUsage(u);
+    setEuDate(u.usageDate);
+    setEuItem(u.itemName);
+    setEuAmount(u.amount);
+  };
+
+  const handleUpdateUsage = async () => {
+    if (!editUsage) return;
+    const res = await fetch("/api/stock-usages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update", id: editUsage.id,
+        usageDate: euDate, itemName: euItem, amount: euAmount,
+      }),
+    });
+    if (res.ok) {
+      setMsg("Stock使用記録を更新しました");
+      setEditUsage(null);
+      loadData();
+    } else {
+      setMsg("更新に失敗しました");
+    }
   };
 
   const handleDeleteUsage = async (id: number) => {
@@ -492,7 +565,7 @@ function DataListPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold mb-6">📋 データ一覧・編集</h1>
-      {msg && <div className="text-green-600 text-sm mb-4">{msg}</div>}
+      {msg && <div className="text-green-600 text-sm mb-4 bg-green-50 border border-green-200 rounded-lg px-4 py-2">{msg}</div>}
 
       <div className="flex gap-2 mb-4">
         <button onClick={() => setTab("projects")} className={`px-4 py-2 rounded-lg font-medium ${tab === "projects" ? "bg-blue-600 text-white" : "bg-white border"}`}>
@@ -503,6 +576,7 @@ function DataListPage() {
         </button>
       </div>
 
+      {/* ── 案件データ ── */}
       {tab === "projects" && (
         <div className="bg-white rounded-xl shadow p-6">
           <div className="mb-4">
@@ -535,7 +609,8 @@ function DataListPage() {
                       <td className="px-2 py-2">{fmtYen(p.distManagement)}</td>
                       <td className="px-2 py-2">{fmtYen(p.distStock)}</td>
                       <td className="px-2 py-2">{fmtYen(p.distTax)}</td>
-                      <td className="px-2 py-2">
+                      <td className="px-2 py-2 whitespace-nowrap">
+                        <button onClick={() => openEditProject(p)} className="text-blue-600 hover:underline text-xs mr-2">編集</button>
                         <button onClick={() => handleDeleteProject(p.id)} className="text-red-600 hover:underline text-xs">削除</button>
                       </td>
                     </tr>
@@ -547,6 +622,7 @@ function DataListPage() {
         </div>
       )}
 
+      {/* ── Stock使用データ ── */}
       {tab === "stock" && (
         <div className="bg-white rounded-xl shadow p-6">
           {usages.length === 0 ? (
@@ -565,7 +641,8 @@ function DataListPage() {
                     <td className="px-3 py-2">{u.usageDate}</td>
                     <td className="px-3 py-2">{u.itemName}</td>
                     <td className="px-3 py-2">{fmtYen(u.amount)}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <button onClick={() => openEditUsage(u)} className="text-blue-600 hover:underline text-xs mr-2">編集</button>
                       <button onClick={() => handleDeleteUsage(u.id)} className="text-red-600 hover:underline text-xs">削除</button>
                     </td>
                   </tr>
@@ -573,6 +650,74 @@ function DataListPage() {
               </tbody>
             </table>
           )}
+        </div>
+      )}
+
+      {/* ── 案件編集モーダル ── */}
+      {editProject && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEditProject(null)}>
+          <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold mb-4">📝 案件を編集（ID: {editProject.id}）</h2>
+            <div className="grid grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">年月</label>
+                <select className="w-full border rounded-lg px-3 py-2" value={epYearMonth} onChange={(e) => setEpYearMonth(e.target.value)}>
+                  {genYearMonthOptions().map((ym) => <option key={ym} value={ym}>{ym}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">担当者</label>
+                <select className="w-full border rounded-lg px-3 py-2" value={epMemberId} onChange={(e) => setEpMemberId(Number(e.target.value))}>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium mb-1">案件名</label>
+              <input className="w-full border rounded-lg px-3 py-2" value={epProjectName} onChange={(e) => setEpProjectName(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium mb-1">売上金額（円）</label>
+                <input type="number" className="w-full border rounded-lg px-3 py-2" value={epRevenue} onChange={(e) => setEpRevenue(Number(e.target.value))} min={0} step={10000} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">経費金額（円）</label>
+                <input type="number" className="w-full border rounded-lg px-3 py-2" value={epExpense} onChange={(e) => setEpExpense(Number(e.target.value))} min={0} step={1000} />
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={handleUpdateProject} className="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700">更新する</button>
+              <button onClick={() => setEditProject(null)} className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg font-bold hover:bg-gray-300">キャンセル</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Stock使用編集モーダル ── */}
+      {editUsage && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEditUsage(null)}>
+          <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold mb-4">💸 Stock使用記録を編集（ID: {editUsage.id}）</h2>
+            <div className="grid grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">支払日</label>
+                <input type="date" className="w-full border rounded-lg px-3 py-2" value={euDate} onChange={(e) => setEuDate(e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">項目名</label>
+                <input className="w-full border rounded-lg px-3 py-2" value={euItem} onChange={(e) => setEuItem(e.target.value)} />
+              </div>
+            </div>
+            <div className="mb-6">
+              <label className="block text-sm font-medium mb-1">金額（円）</label>
+              <input type="number" className="w-full border rounded-lg px-3 py-2" value={euAmount} onChange={(e) => setEuAmount(Number(e.target.value))} min={0} step={1000} />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={handleUpdateUsage} className="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700">更新する</button>
+              <button onClick={() => setEditUsage(null)} className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg font-bold hover:bg-gray-300">キャンセル</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
