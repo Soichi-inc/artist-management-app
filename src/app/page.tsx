@@ -54,6 +54,8 @@ interface DashboardData {
   memberContributions: { name: string; amount: number }[];
   stockBalance: { accumulated: number; used: number; balance: number };
   stockBreakdown: { name: string; amount: number }[];
+  artistMonthlyBilling: Record<string, string | number>[];
+  artistMembers: string[];
 }
 
 // ── Helpers ──
@@ -77,6 +79,7 @@ export default function Home() {
   const [page, setPage] = useState("dashboard");
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     fetch("/api/init", { method: "POST" })
@@ -101,10 +104,39 @@ export default function Home() {
     { key: "members", label: "⚙️ 担当者管理" },
   ];
 
+  const handleNav = (key: string) => {
+    setPage(key);
+    setSidebarOpen(false);
+  };
+
   return (
     <div className="flex min-h-screen">
+      {/* Mobile Header */}
+      <div className="fixed top-0 left-0 right-0 z-40 bg-gray-900 text-white flex items-center justify-between px-4 py-3 md:hidden">
+        <div className="text-lg font-bold">🎵 アーティスト経理管理</div>
+        <button onClick={() => setSidebarOpen(!sidebarOpen)} className="text-white p-1">
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            {sidebarOpen ? (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            ) : (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            )}
+          </svg>
+        </button>
+      </div>
+
+      {/* Sidebar Overlay (mobile) */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 bg-gray-900 text-white flex flex-col shrink-0">
+      <aside className={`
+        fixed top-0 left-0 h-full w-64 bg-gray-900 text-white flex flex-col shrink-0 z-50
+        transform transition-transform duration-200 ease-in-out
+        ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
+        md:translate-x-0 md:static md:z-auto
+      `}>
         <div className="p-4 text-xl font-bold border-b border-gray-700">
           🎵 アーティスト経理管理
         </div>
@@ -112,7 +144,7 @@ export default function Home() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              onClick={() => setPage(item.key)}
+              onClick={() => handleNav(item.key)}
               className={`w-full text-left px-4 py-3 rounded-lg mb-1 transition-colors ${
                 page === item.key
                   ? "bg-blue-600 text-white"
@@ -126,10 +158,10 @@ export default function Home() {
       </aside>
 
       {/* Main */}
-      <main className="flex-1 p-6 overflow-auto">
+      <main className="flex-1 p-4 pt-16 md:p-6 md:pt-6 overflow-auto">
         {!initialized && (
           <div className="bg-yellow-100 text-yellow-800 p-3 rounded mb-4">
-            Google Sheets の初期化に失敗した可能性があります。環境変数を確認してください。
+            データベースの初期化に失敗した可能性があります。環境変数を確認してください。
           </div>
         )}
         {page === "dashboard" && <DashboardPage />}
@@ -151,54 +183,103 @@ function DashboardPage() {
 
   if (!data) return <div className="text-gray-500">読み込み中...</div>;
 
-  const { monthlySummary, memberContributions, stockBalance, stockBreakdown } = data;
+  const { monthlySummary, memberContributions, stockBalance, stockBreakdown, artistMonthlyBilling, artistMembers } = data;
 
   return (
     <div>
       <h1 className="text-2xl font-bold mb-6">📊 ダッシュボード</h1>
 
       {/* Stock残高メトリクス */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
-        <div className="bg-white rounded-xl shadow p-6 border-l-4 border-green-500">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6 border-l-4 border-green-500">
           <div className="text-sm text-gray-500">💰 現在のStock残高</div>
-          <div className="text-3xl font-bold text-green-600">{fmtYen(stockBalance.balance)}</div>
+          <div className="text-2xl sm:text-3xl font-bold text-green-600">{fmtYen(stockBalance.balance)}</div>
         </div>
-        <div className="bg-white rounded-xl shadow p-6 border-l-4 border-blue-500">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6 border-l-4 border-blue-500">
           <div className="text-sm text-gray-500">📈 Stock累計積立額</div>
-          <div className="text-3xl font-bold text-blue-600">{fmtYen(stockBalance.accumulated)}</div>
+          <div className="text-2xl sm:text-3xl font-bold text-blue-600">{fmtYen(stockBalance.accumulated)}</div>
         </div>
-        <div className="bg-white rounded-xl shadow p-6 border-l-4 border-red-500">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6 border-l-4 border-red-500">
           <div className="text-sm text-gray-500">📉 Stock使用総額</div>
-          <div className="text-3xl font-bold text-red-600">{fmtYen(stockBalance.used)}</div>
+          <div className="text-2xl sm:text-3xl font-bold text-red-600">{fmtYen(stockBalance.used)}</div>
         </div>
       </div>
 
+      {/* アーティスト別月次請求額 */}
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 mb-8">
+        <h2 className="text-lg font-bold mb-2">🎤 アーティスト別 月次請求額（Artist分 25%）</h2>
+        <p className="text-sm text-gray-500 mb-4">各アーティストが当月会社に請求できる金額</p>
+        {artistMonthlyBilling.length === 0 ? (
+          <p className="text-gray-400">データがありません</p>
+        ) : (
+          <>
+            <div className="overflow-x-auto mb-6">
+              <table className="w-full text-sm min-w-[400px]">
+                <thead>
+                  <tr className="bg-blue-50">
+                    <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">年月</th>
+                    {artistMembers.map((m) => (
+                      <th key={m} className="px-3 py-2 text-right font-semibold whitespace-nowrap">{m}</th>
+                    ))}
+                    <th className="px-3 py-2 text-right font-semibold whitespace-nowrap bg-blue-100">合計</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {artistMonthlyBilling.map((row) => (
+                    <tr key={row.yearMonth as string} className="border-t hover:bg-gray-50">
+                      <td className="px-3 py-2 font-medium whitespace-nowrap">{row.yearMonth as string}</td>
+                      {artistMembers.map((m) => (
+                        <td key={m} className="px-3 py-2 text-right whitespace-nowrap">{fmtYen(Number(row[m] || 0))}</td>
+                      ))}
+                      <td className="px-3 py-2 text-right font-bold whitespace-nowrap bg-blue-50">{fmtYen(Number(row["合計"] || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {artistMembers.length > 0 && (
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={artistMonthlyBilling} margin={{ left: 10, right: 10 }}>
+                  <XAxis dataKey="yearMonth" tick={{ fontSize: 12 }} />
+                  <YAxis tickFormatter={(v) => `¥${(v / 10000).toFixed(0)}万`} tick={{ fontSize: 12 }} />
+                  <Tooltip formatter={(v) => fmtYen(Number(v))} />
+                  <Legend />
+                  {artistMembers.map((m, i) => (
+                    <Bar key={m} dataKey={m} stackId="a" fill={COLORS[i % COLORS.length]} name={m} />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </>
+        )}
+      </div>
+
       {/* 月次サマリー */}
-      <div className="bg-white rounded-xl shadow p-6 mb-8">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 mb-8">
         <h2 className="text-lg font-bold mb-4">📅 月次サマリー</h2>
         {monthlySummary.length === 0 ? (
           <p className="text-gray-400">データがありません</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[600px]">
               <thead>
                 <tr className="bg-gray-100">
-                  {["年月", "売上合計", "経費合計", "粗利合計", "Artist", "Management", "Stock", "Tax"].map((h) => (
-                    <th key={h} className="px-3 py-2 text-left font-semibold">{h}</th>
+                  {["年月", "売上合計", "経費合計", "粗利合計", "Artist", "Mgmt", "Stock", "Tax"].map((h) => (
+                    <th key={h} className="px-3 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {monthlySummary.map((row) => (
                   <tr key={row.yearMonth} className="border-t">
-                    <td className="px-3 py-2">{row.yearMonth}</td>
-                    <td className="px-3 py-2">{fmtYen(row.revenue)}</td>
-                    <td className="px-3 py-2">{fmtYen(row.expense)}</td>
-                    <td className="px-3 py-2 font-semibold">{fmtYen(row.grossProfit)}</td>
-                    <td className="px-3 py-2">{fmtYen(row.distArtist)}</td>
-                    <td className="px-3 py-2">{fmtYen(row.distManagement)}</td>
-                    <td className="px-3 py-2">{fmtYen(row.distStock)}</td>
-                    <td className="px-3 py-2">{fmtYen(row.distTax)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{row.yearMonth}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.revenue)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.expense)}</td>
+                    <td className="px-3 py-2 font-semibold whitespace-nowrap">{fmtYen(row.grossProfit)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.distArtist)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.distManagement)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.distStock)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(row.distTax)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -208,8 +289,8 @@ function DashboardPage() {
       </div>
 
       {/* グラフ */}
-      <div className="grid grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl shadow p-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6">
           <h2 className="text-lg font-bold mb-4">👥 担当者別 Stock貢献度</h2>
           {memberContributions.length === 0 ? (
             <p className="text-gray-400">データがありません</p>
@@ -225,7 +306,7 @@ function DashboardPage() {
           )}
         </div>
 
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6">
           <h2 className="text-lg font-bold mb-4">🍩 Stock使用内訳</h2>
           {stockBreakdown.length === 0 ? (
             <p className="text-gray-400">データがありません</p>
@@ -304,8 +385,8 @@ function ProjectInputPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold mb-6">📝 案件入力（売上・経費）</h1>
-      <div className="bg-white rounded-xl shadow p-6 max-w-2xl">
-        <div className="grid grid-cols-2 gap-4 mb-4">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-2xl">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <label className="block text-sm font-medium mb-1">年月</label>
             <select className="w-full border rounded-lg px-3 py-2" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)}>
@@ -313,7 +394,7 @@ function ProjectInputPage() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">担当者</label>
+            <label className="block text-sm font-medium mb-1">担当者（アーティスト）</label>
             <select className="w-full border rounded-lg px-3 py-2" value={memberId} onChange={(e) => setMemberId(Number(e.target.value))}>
               {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
@@ -323,7 +404,7 @@ function ProjectInputPage() {
           <label className="block text-sm font-medium mb-1">案件名 / 摘要</label>
           <input className="w-full border rounded-lg px-3 py-2" value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例: ○○アーティスト MV制作" />
         </div>
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <label className="block text-sm font-medium mb-1">売上金額（円）</label>
             <input type="number" className="w-full border rounded-lg px-3 py-2" value={revenue} onChange={(e) => setRevenue(Number(e.target.value))} min={0} step={10000} />
@@ -336,7 +417,7 @@ function ProjectInputPage() {
 
         {/* プレビュー */}
         {(revenue > 0 || expense > 0) && (
-          <div className="grid grid-cols-5 gap-2 mb-4">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-4">
             {[
               { label: "粗利", value: grossProfit, color: "bg-green-50 border-green-400 text-green-700" },
               { label: "Artist 25%", value: dist.artist, color: "bg-blue-50 border-blue-400 text-blue-700" },
@@ -344,9 +425,9 @@ function ProjectInputPage() {
               { label: "Stock 30%", value: dist.stock, color: "bg-orange-50 border-orange-400 text-orange-700" },
               { label: "Tax 25%", value: dist.tax, color: "bg-red-50 border-red-400 text-red-700" },
             ].map((item) => (
-              <div key={item.label} className={`text-center p-3 rounded-lg border ${item.color}`}>
+              <div key={item.label} className={`text-center p-2 sm:p-3 rounded-lg border ${item.color}`}>
                 <div className="text-xs font-bold">{item.label}</div>
-                <div className="text-sm font-bold">{fmtYen(item.value)}</div>
+                <div className="text-xs sm:text-sm font-bold">{fmtYen(item.value)}</div>
               </div>
             ))}
           </div>
@@ -395,8 +476,8 @@ function StockInputPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold mb-6">💸 Stock使用入力（共益費）</h1>
-      <div className="bg-white rounded-xl shadow p-6 max-w-2xl mb-6">
-        <div className="grid grid-cols-2 gap-4 mb-4">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-2xl mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <label className="block text-sm font-medium mb-1">支払日</label>
             <input type="date" className="w-full border rounded-lg px-3 py-2" value={usageDate} onChange={(e) => setUsageDate(e.target.value)} />
@@ -408,7 +489,7 @@ function StockInputPage() {
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <label className="block text-sm font-medium mb-1">項目名（自由入力・優先）</label>
             <input className="w-full border rounded-lg px-3 py-2" value={customItem} onChange={(e) => setCustomItem(e.target.value)} placeholder="プリセット以外はここに" />
@@ -424,27 +505,29 @@ function StockInputPage() {
         {msg && <div className="mt-3 text-center text-sm text-green-600">{msg}</div>}
       </div>
 
-      <div className="bg-white rounded-xl shadow p-6 max-w-2xl">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-2xl">
         <h2 className="text-lg font-bold mb-4">📋 最近のStock使用履歴</h2>
         {usages.length === 0 ? (
           <p className="text-gray-400">使用記録がありません</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead><tr className="bg-gray-100">
-              <th className="px-3 py-2 text-left">支払日</th>
-              <th className="px-3 py-2 text-left">項目</th>
-              <th className="px-3 py-2 text-left">金額</th>
-            </tr></thead>
-            <tbody>
-              {usages.slice(0, 10).map((u) => (
-                <tr key={u.id} className="border-t">
-                  <td className="px-3 py-2">{u.usageDate}</td>
-                  <td className="px-3 py-2">{u.itemName}</td>
-                  <td className="px-3 py-2">{fmtYen(u.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-gray-100">
+                <th className="px-3 py-2 text-left">支払日</th>
+                <th className="px-3 py-2 text-left">項目</th>
+                <th className="px-3 py-2 text-left">金額</th>
+              </tr></thead>
+              <tbody>
+                {usages.slice(0, 10).map((u) => (
+                  <tr key={u.id} className="border-t">
+                    <td className="px-3 py-2 whitespace-nowrap">{u.usageDate}</td>
+                    <td className="px-3 py-2">{u.itemName}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fmtYen(u.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -578,7 +661,7 @@ function DataListPage() {
 
       {/* ── 案件データ ── */}
       {tab === "projects" && (
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6">
           <div className="mb-4">
             <select className="border rounded-lg px-3 py-2" value={filterYm} onChange={(e) => setFilterYm(e.target.value)}>
               <option value="">すべて</option>
@@ -589,7 +672,7 @@ function DataListPage() {
             <p className="text-gray-400">データがありません</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm min-w-[800px]">
                 <thead><tr className="bg-gray-100">
                   {["ID", "年月", "担当者", "案件名", "売上", "経費", "粗利", "Artist", "Mgmt", "Stock", "Tax", "操作"].map((h) => (
                     <th key={h} className="px-2 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
@@ -624,7 +707,7 @@ function DataListPage() {
 
       {/* ── Stock使用データ ── */}
       {tab === "stock" && (
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6">
           {usages.length === 0 ? (
             <p className="text-gray-400">データがありません</p>
           ) : (
@@ -655,10 +738,10 @@ function DataListPage() {
 
       {/* ── 案件編集モーダル ── */}
       {editProject && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEditProject(null)}>
-          <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setEditProject(null)}>
+          <div className="bg-white rounded-xl shadow-2xl p-4 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold mb-4">📝 案件を編集（ID: {editProject.id}）</h2>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm font-medium mb-1">年月</label>
                 <select className="w-full border rounded-lg px-3 py-2" value={epYearMonth} onChange={(e) => setEpYearMonth(e.target.value)}>
@@ -676,7 +759,7 @@ function DataListPage() {
               <label className="block text-sm font-medium mb-1">案件名</label>
               <input className="w-full border rounded-lg px-3 py-2" value={epProjectName} onChange={(e) => setEpProjectName(e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
               <div>
                 <label className="block text-sm font-medium mb-1">売上金額（円）</label>
                 <input type="number" className="w-full border rounded-lg px-3 py-2" value={epRevenue} onChange={(e) => setEpRevenue(Number(e.target.value))} min={0} step={10000} />
@@ -696,10 +779,10 @@ function DataListPage() {
 
       {/* ── Stock使用編集モーダル ── */}
       {editUsage && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEditUsage(null)}>
-          <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setEditUsage(null)}>
+          <div className="bg-white rounded-xl shadow-2xl p-4 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold mb-4">💸 Stock使用記録を編集（ID: {editUsage.id}）</h2>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm font-medium mb-1">支払日</label>
                 <input type="date" className="w-full border rounded-lg px-3 py-2" value={euDate} onChange={(e) => setEuDate(e.target.value)} />
@@ -776,7 +859,7 @@ function MembersPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold mb-6">⚙️ 担当者管理</h1>
-        <div className="bg-white rounded-xl shadow p-6 max-w-md">
+        <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-md">
           <p className="text-gray-500 mb-4">管理者パスワードを入力してください</p>
           <input type="password" className="w-full border rounded-lg px-3 py-2 mb-3" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} />
           <button onClick={handleLogin} className="w-full bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700">ログイン</button>
@@ -795,17 +878,17 @@ function MembersPage() {
       </div>
 
       {/* 追加 */}
-      <div className="bg-white rounded-xl shadow p-6 max-w-2xl mb-6">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-2xl mb-6">
         <h2 className="text-lg font-bold mb-3">担当者を追加</h2>
-        <div className="flex gap-3">
-          <input className="flex-1 border rounded-lg px-3 py-2" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="担当者名" onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input className="flex-1 border rounded-lg px-3 py-2" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="担当者名（アーティスト名）" onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
           <button onClick={handleAdd} className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700">追加</button>
         </div>
         {msg && <div className="mt-2 text-sm text-green-600">{msg}</div>}
       </div>
 
       {/* 一覧 */}
-      <div className="bg-white rounded-xl shadow p-6 max-w-2xl">
+      <div className="bg-white rounded-xl shadow p-4 sm:p-6 max-w-2xl">
         <h2 className="text-lg font-bold mb-3">担当者一覧</h2>
         {members.map((m) => (
           <div key={m.id} className="flex items-center justify-between py-3 border-b last:border-b-0">

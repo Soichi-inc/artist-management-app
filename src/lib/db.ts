@@ -312,10 +312,39 @@ export async function getDashboardData() {
     .map(([name, amount]) => ({ name, amount }))
     .sort((a, b) => b.amount - a.amount);
 
+  // アーティスト別月次請求額（Artist分 = 25%）
+  const artistBillingMap = new Map<string, Map<string, number>>();
+  const allMembers = new Set<string>();
+  const allMonths = new Set<string>();
+  for (const p of projects) {
+    allMembers.add(p.memberName);
+    allMonths.add(p.yearMonth);
+    if (!artistBillingMap.has(p.memberName)) {
+      artistBillingMap.set(p.memberName, new Map());
+    }
+    const memberMap = artistBillingMap.get(p.memberName)!;
+    memberMap.set(p.yearMonth, (memberMap.get(p.yearMonth) || 0) + p.distArtist);
+  }
+
+  const sortedMonths = Array.from(allMonths).sort();
+  const artistMonthlyBilling = sortedMonths.map((ym) => {
+    const row: Record<string, string | number> = { yearMonth: ym };
+    let total = 0;
+    for (const member of allMembers) {
+      const val = artistBillingMap.get(member)?.get(ym) || 0;
+      row[member] = val;
+      total += val;
+    }
+    row["合計"] = total;
+    return row;
+  });
+
   return {
     monthlySummary,
     memberContributions,
     stockBalance: { accumulated: totalAccumulated, used: totalUsed, balance: totalAccumulated - totalUsed },
     stockBreakdown,
+    artistMonthlyBilling,
+    artistMembers: Array.from(allMembers),
   };
 }
